@@ -12,10 +12,21 @@ android {
         applicationId = "sa.toffano.abata"
         minSdk = 30          // Android 11+: needed for system trash / move-permission dialogs
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0-gallery"
+        versionCode = 3
+        versionName = "2.1-gallery"
     }
 
+    // Fixed signing key (from GitHub secrets) so each new build installs over the previous one.
+    val ks = file("abata.keystore")
+    if (ks.exists()) {
+        signingConfigs.create("abata") {
+            storeFile = ks
+            storePassword = System.getenv("ABATA_KEY_PASS")
+            keyAlias = "abata"
+            keyPassword = System.getenv("ABATA_KEY_PASS")
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("abata")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
