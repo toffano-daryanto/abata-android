@@ -123,6 +123,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         val cats = settings.categoryList()
         val todo = untaggedRecent()
         var done = 0
+        val skippedCount = java.util.concurrent.atomic.AtomicInteger(0)
         val px = settings.previewPx.coerceIn(256, 768)
         val quality = if (px <= 384) 60 else 70
         // Several batches of 8 travel to Claude at once: on a slow connection, waiting is the bottleneck.
@@ -133,7 +134,14 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                         val imgs = batch.mapNotNull { p ->
                             try { p.id to Analyzer.jpegBase64(Analyzer.thumb(ctx, p.uri, px), px, quality) } catch (_: Exception) { null }
                         }
-                        if (imgs.isEmpty()) emptyList() else retry { claude.tag(imgs, cats) }
+                        if (imgs.isEmpty()) emptyList() else try {
+                            retry { claude.tag(imgs, cats) }
+                        } catch (e: java.io.IOException) {
+                            throw e // connection really down: stop and say so
+                        } catch (e: Exception) {
+                            // One bad reply: try once more, then skip these photos and keep going.
+                            try { claude.tag(imgs, cats) } catch (_: Exception) { skippedCount.addAndGet(imgs.size); emptyList() }
+                        }
                     }
                 }.awaitAll()
             }.flatten()
@@ -144,7 +152,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             done += group.sumOf { it.size }
             status = "Claude has described $done / ${todo.size} photos…"
         }
-        status = "Done: $done photos described."
+        val skipped = skippedCount.get()
+        status = "Done: ${done - skipped} photos described." +
+            if (skipped > 0) " $skipped skipped — tap Describe again to retry them." else ""
     }
 
     /** Friendlier text for network errors. */
