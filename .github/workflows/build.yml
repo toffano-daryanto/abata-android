@@ -14,11 +14,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
       - name: Build
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Rename
         run: cp app/build/outputs/apk/debug/app-debug.apk Abata.apk
       - uses: actions/upload-artifact@v4
@@ -28,6 +29,6 @@ jobs:
       - name: Publish as release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Abata ${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: Abata ${{ github.run_number }} (gallery)
           files: Abata.apk
