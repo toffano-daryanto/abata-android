@@ -39,6 +39,16 @@ class Settings(ctx: Context) {
         get() = prefs.getInt("tagDays", 90)
         set(v) = prefs.edit().putInt("tagDays", v).apply()
 
+    /** Preview size sent to Claude. Smaller = faster on slow internet. */
+    var previewPx: Int
+        get() = prefs.getInt("previewPx", 384)
+        set(v) = prefs.edit().putInt("previewPx", v).apply()
+
+    /** How many batches go to Claude at the same time. */
+    var parallel: Int
+        get() = prefs.getInt("parallel", 3)
+        set(v) = prefs.edit().putInt("parallel", v).apply()
+
     var blurThreshold: Int
         get() = prefs.getInt("blur", 40)
         set(v) = prefs.edit().putInt("blur", v).apply()

@@ -10,6 +10,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,19 +123,25 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         val cats = settings.categoryList()
         val todo = untaggedRecent()
         var done = 0
-        for (batch in todo.chunked(8)) {
-            val imgs = withContext(Dispatchers.IO) {
-                batch.mapNotNull { p ->
-                    try { p.id to Analyzer.jpegBase64(Analyzer.thumb(ctx, p.uri, 512)) } catch (_: Exception) { null }
-                }
-            }
-            if (imgs.isEmpty()) { done += batch.size; continue }
-            val tags = withContext(Dispatchers.IO) { retry { claude.tag(imgs, cats) } }
-            withContext(Dispatchers.IO) { tags.forEach { db.putTags(it.id, it.caption, it.tags, it.category) } }
+        val px = settings.previewPx.coerceIn(256, 768)
+        val quality = if (px <= 384) 60 else 70
+        // Several batches of 8 travel to Claude at once: on a slow connection, waiting is the bottleneck.
+        for (group in todo.chunked(8).chunked(settings.parallel.coerceIn(1, 6))) {
+            val results = coroutineScope {
+                group.map { batch ->
+                    async(Dispatchers.IO) {
+                        val imgs = batch.mapNotNull { p ->
+                            try { p.id to Analyzer.jpegBase64(Analyzer.thumb(ctx, p.uri, px), px, quality) } catch (_: Exception) { null }
+                        }
+                        if (imgs.isEmpty()) emptyList() else retry { claude.tag(imgs, cats) }
+                    }
+                }.awaitAll()
+            }.flatten()
+            withContext(Dispatchers.IO) { results.forEach { db.putTags(it.id, it.caption, it.tags, it.category) } }
             val m = info.toMutableMap()
-            for (t in tags) m[t.id] = (m[t.id] ?: PhotoInfo(t.id)).copy(caption = t.caption, tags = t.tags, category = t.category)
+            for (t in results) m[t.id] = (m[t.id] ?: PhotoInfo(t.id)).copy(caption = t.caption, tags = t.tags, category = t.category)
             info = m
-            done += batch.size
+            done += group.sumOf { it.size }
             status = "Claude has described $done / ${todo.size} photos…"
         }
         status = "Done: $done photos described."
