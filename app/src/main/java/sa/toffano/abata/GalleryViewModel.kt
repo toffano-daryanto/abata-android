@@ -41,7 +41,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             try { block() } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status = "Error: ${e.message}"
+                status = explain(e)
             } finally { busy = false }
         }
     }
@@ -97,6 +97,18 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Claude tagging ----------
 
+    /** Retries network hiccups (no signal, DNS, Claude busy) with growing pauses: 3s, 6s, 12s, 24s, 48s. */
+    private suspend fun <T> retry(times: Int = 6, block: () -> T): T {
+        var wait = 3000L
+        repeat(times - 1) {
+            try { return block() } catch (e: java.io.IOException) {
+                status = "Network problem, retrying in ${wait / 1000}s…"
+                kotlinx.coroutines.delay(wait); wait *= 2
+            }
+        }
+        return block()
+    }
+
     fun untaggedRecent(): List<Photo> {
         val cutoff = System.currentTimeMillis() - settings.tagDays * 86_400_000L
         return photos.filter { it.date >= cutoff && info[it.id]?.tagged != true }
@@ -115,7 +127,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (imgs.isEmpty()) { done += batch.size; continue }
-            val tags = withContext(Dispatchers.IO) { claude.tag(imgs, cats) }
+            val tags = withContext(Dispatchers.IO) { retry { claude.tag(imgs, cats) } }
             withContext(Dispatchers.IO) { tags.forEach { db.putTags(it.id, it.caption, it.tags, it.category) } }
             val m = info.toMutableMap()
             for (t in tags) m[t.id] = (m[t.id] ?: PhotoInfo(t.id)).copy(caption = t.caption, tags = t.tags, category = t.category)
@@ -126,12 +138,19 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         status = "Done: $done photos described."
     }
 
+    /** Friendlier text for network errors. */
+    private fun explain(e: Exception): String = when (e) {
+        is java.net.UnknownHostException, is java.net.SocketTimeoutException, is java.net.ConnectException ->
+            "No internet connection to Claude. Check Wi-Fi/data, then tap the button again — finished photos are saved."
+        else -> "Error: ${e.message}"
+    }
+
     // ---------- Find ----------
 
     fun find(q: String) = task("Searching…") {
         lastQuery = q
         val query = if (settings.apiKey.isNotBlank()) withContext(Dispatchers.IO) {
-            Claude(settings.apiKey, settings.model).parseQuery(q, day.format(Date()), settings.categoryList())
+            retry(3) { Claude(settings.apiKey, settings.model).parseQuery(q, day.format(Date()), settings.categoryList()) }
         } else Query(q.lowercase().split(" ").filter { it.length > 2 }, null, null, null)
 
         val from = query.from?.let { runCatching { day.parse(it)!!.time }.getOrNull() }

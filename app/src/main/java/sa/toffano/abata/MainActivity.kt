@@ -23,7 +23,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +54,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = AbataColors) {
                 val vm: GalleryViewModel = viewModel()
+                // Keep the screen on while Abata is scanning or describing, so Android doesn't cut its network.
+                val view = LocalView.current
+                DisposableEffect(vm.busy) { view.keepScreenOn = vm.busy; onDispose { view.keepScreenOn = false } }
                 var tab by rememberSaveable { mutableIntStateOf(1) }
 
                 val perms = buildList {

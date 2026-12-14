@@ -32,6 +32,7 @@ class Claude(private val apiKey: String, private val model: String) {
             .build()
         http.newCall(req).execute().use { r ->
             val txt = r.body?.string() ?: ""
+            if (r.code == 429 || r.code >= 500) throw java.io.IOException("Claude busy (${r.code})")
             if (!r.isSuccessful) throw RuntimeException("Claude API ${r.code}: ${txt.take(300)}")
             val parts = JSONObject(txt).getJSONArray("content")
             val sb = StringBuilder()
