@@ -241,6 +241,8 @@ fun SettingsScreen(vm: GalleryViewModel) {
     var days by remember { mutableStateOf(s.tagDays.toString()) }
     var blur by remember { mutableStateOf(s.blurThreshold.toString()) }
     var dup by remember { mutableStateOf(s.dupDistance.toString()) }
+    var px by remember { mutableStateOf(s.previewPx.toString()) }
+    var par by remember { mutableStateOf(s.parallel.toString()) }
     val untagged = remember(vm.photos, vm.info, s.tagDays) { vm.untaggedRecent().size }
     val tagged = vm.info.values.count { it.tagged }
 
@@ -251,7 +253,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
             Button({ vm.tagRecent() }, enabled = !vm.busy && untagged > 0) { Text("Describe $untagged recent photos with Claude") }
         }
         OutlinedButton({ vm.refresh() }, enabled = !vm.busy) { Text("Rescan gallery") }
-        Text("Only 512-px thumbnails are sent to Claude; full photos stay on the phone. Describing costs a little API credit per photo, so it only covers the last N days below.",
+        Text("Only small previews (384 px by default) are sent to Claude; full photos stay on the phone. Describing costs a little API credit per photo, so it only covers the last N days below.",
             fontSize = 12.sp)
         HorizontalDivider()
 
@@ -270,7 +272,15 @@ fun SettingsScreen(vm: GalleryViewModel) {
             OutlinedTextField(dup, { dup = it }, Modifier.weight(1f), label = { Text("Duplicate strictness") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(px, { px = it }, Modifier.weight(1f), label = { Text("Preview size px (smaller = faster)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            OutlinedTextField(par, { par = it }, Modifier.weight(1f), label = { Text("Batches at once (1-6)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        }
         Button({
+            px.toIntOrNull()?.let { s.previewPx = it.coerceIn(256, 768) }
+            par.toIntOrNull()?.let { s.parallel = it.coerceIn(1, 6) }
             s.apiKey = key; s.model = model; s.abataUrl = url; s.categories = cats; s.albumPrefix = prefix
             days.toIntOrNull()?.let { s.tagDays = it.coerceIn(1, 3650) }
             blur.toIntOrNull()?.let { s.blurThreshold = it.coerceIn(1, 1000) }
